@@ -1,0 +1,1904 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#dc2626" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>Control de Despachos</title>
+  <link rel="manifest" href="./manifest.json" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Fuente Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <!-- jsPDF y jsPDF-AutoTable para generación de PDF -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#fef2f2',
+              100: '#fee2e2',
+              500: '#ef4444',
+              600: '#dc2626',
+              700: '#b91c1c',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f4f5f7;
+      color: #111827;
+      overscroll-behavior-y: contain;
+    }
+    /* Animaciones suaves para acordeón y modales */
+    .accordion-content {
+      display: grid;
+      grid-template-rows: 0fr;
+      transition: grid-template-rows 0.22s ease-out;
+    }
+    .accordion-content.open {
+      grid-template-rows: 1fr;
+    }
+    .accordion-inner {
+      overflow: hidden;
+    }
+    .fade-in {
+      animation: fadeIn 0.2s ease-out forwards;
+    }
+    .slide-up {
+      animation: slideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    @keyframes slideUp {
+      from { transform: translateY(24px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    /* Ocultar flechas en inputs numéricos */
+    input[type=number]::-webkit-inner-spin-button,
+    input[type=number]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type=number] {
+      -moz-appearance: textfield;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col max-w-lg mx-auto bg-slate-50 shadow-xl relative">
+
+  <!-- ==================== 1. PANTALLA DE BIENVENIDA ==================== -->
+  <div id="welcome-screen" class="hidden fixed inset-0 z-50 bg-gradient-to-b from-red-600 via-red-700 to-slate-900 text-white flex flex-col justify-between p-6 overflow-y-auto">
+    <div class="mt-8 text-center">
+      <div class="w-20 h-20 mx-auto bg-white/15 backdrop-blur-md rounded-3xl flex items-center justify-center shadow-lg border border-white/20 mb-5">
+        <!-- Ícono Camión / Cajas -->
+        <svg class="w-11 h-11 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+        </svg>
+      </div>
+      <span class="inline-block px-3 py-1 rounded-full bg-white/15 text-xs font-semibold tracking-wider uppercase mb-2">
+        Gestión de Rutas y Fletes
+      </span>
+      <h1 class="text-3xl font-extrabold tracking-tight">Control de Despachos</h1>
+      <p class="text-red-100 text-sm mt-2 max-w-xs mx-auto leading-relaxed">
+        Lleva el registro diario de tus cajas, rutas y ganancias mensuales de forma rápida y sin complicaciones.
+      </p>
+    </div>
+
+    <div class="bg-white text-slate-900 rounded-3xl p-6 shadow-2xl my-6">
+      <label for="welcome-name-input" class="block text-sm font-bold text-slate-700 mb-2">
+        ¿Cómo te llamas?
+      </label>
+      <p class="text-xs text-slate-500 mb-4">
+        Tu nombre aparecerá en el saludo inicial y en tus reportes PDF mensuales.
+      </p>
+      <input
+        type="text"
+        id="welcome-name-input"
+        placeholder="Ej. Jordan"
+        maxlength="40"
+        class="w-full px-4 py-3.5 rounded-2xl border-2 border-slate-200 focus:border-red-600 focus:outline-none text-base font-semibold text-slate-800 transition-colors"
+      />
+      <p id="welcome-error" class="hidden text-xs text-red-600 font-semibold mt-2">
+        Por favor escribe tu nombre para continuar.
+      </p>
+      <button
+        id="welcome-submit-btn"
+        type="button"
+        class="w-full mt-5 py-3.5 px-5 rounded-2xl bg-red-600 hover:bg-red-700 active:scale-[0.99] text-white font-bold text-base shadow-lg shadow-red-600/30 transition-all flex items-center justify-center gap-2"
+      >
+        <span>Comenzar</span>
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+        </svg>
+      </button>
+    </div>
+
+    <p class="text-center text-xs text-white/60 mb-2">
+      100% privado • Datos guardados en tu dispositivo
+    </p>
+  </div>
+
+  <!-- ==================== 2. CONTENEDOR PRINCIPAL DE LA APP ==================== -->
+  <div id="app-container" class="hidden flex-1 flex flex-col pb-24">
+
+    <!-- CABECERA SUPERIOR -->
+    <header class="bg-white px-5 pt-5 pb-4 border-b border-slate-200/80 sticky top-0 z-20">
+      <div class="flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <p id="header-greeting" class="text-xs font-semibold text-red-600 truncate">
+            Hola, Despachador
+          </p>
+          <div class="flex items-center gap-2 mt-0.5">
+            <button
+              id="back-to-current-btn"
+              type="button"
+              class="hidden p-1.5 -ml-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors"
+              title="Volver al mes actual"
+            >
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+              </svg>
+            </button>
+            <h1 id="header-month-title" class="text-2xl font-extrabold text-slate-900 tracking-tight truncate">
+              Noviembre 2026
+            </h1>
+          </div>
+        </div>
+
+        <!-- Botones Historial y Configuración (Tuerquita) -->
+        <div class="flex items-center gap-2 shrink-0">
+          <button
+            id="btn-open-history"
+            type="button"
+            class="p-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 transition-all flex items-center gap-1.5"
+            title="Historial de meses"
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+            <span class="text-xs font-bold hidden sm:inline">Historial</span>
+          </button>
+
+          <button
+            id="btn-open-settings"
+            type="button"
+            class="p-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 transition-all"
+            title="Configuración"
+          >
+            <!-- Tuerquita / Engranaje -->
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Etiqueta indicador si está viendo un mes pasado -->
+      <div id="past-month-banner" class="hidden mt-2.5 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between">
+        <span class="text-xs font-semibold text-amber-800 flex items-center gap-1.5">
+          <svg class="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          Viendo mes cerrado (Historial)
+        </span>
+        <button id="banner-return-btn" type="button" class="text-xs font-bold text-amber-900 underline">
+          Ir a hoy
+        </button>
+      </div>
+    </header>
+
+    <!-- CONTENIDO PRINCIPAL (VISTA DE MES: ACTUAL O SELECCIONADO) -->
+    <main id="month-view" class="px-4 pt-4 space-y-4">
+
+      <!-- TARJETA INDICADORA PRINCIPAL CON CAMBIO DE COLOR DINÁMICO -->
+      <section
+        id="summary-card"
+        class="rounded-3xl p-6 shadow-lg transition-all duration-500 bg-gradient-to-br from-red-600 to-rose-700 text-white relative overflow-hidden"
+      >
+        <!-- Círculo decorativo de fondo -->
+        <div class="absolute -right-8 -top-8 w-36 h-36 rounded-full bg-white/10 pointer-events-none"></div>
+        <div class="absolute -left-6 -bottom-10 w-28 h-28 rounded-full bg-black/5 pointer-events-none"></div>
+
+        <div class="relative z-10">
+          <div class="flex items-center justify-between">
+            <span id="summary-badge" class="text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-black/15 backdrop-blur-sm">
+              Acumulado del mes
+            </span>
+            <span id="summary-goal-label" class="text-xs font-semibold opacity-90">
+              Inicio de mes
+            </span>
+          </div>
+
+          <!-- MONTO TOTAL EN DÓLARES EN GRANDE -->
+          <div class="my-3 text-center">
+            <p id="summary-total-money" class="text-5xl sm:text-6xl font-black tracking-tight tabular-nums">
+              $0,00
+            </p>
+          </div>
+
+          <!-- BARRA DE PROGRESO VISUAL HACIA $200+ -->
+          <div class="w-full h-2 rounded-full bg-black/15 overflow-hidden mb-4">
+            <div id="summary-progress-bar" class="h-full rounded-full bg-white/90 transition-all duration-500" style="width: 0%;"></div>
+          </div>
+
+          <!-- TOTAL DE CAJAS, DÍAS Y BOTÓN EXPORTAR PDF -->
+          <div class="flex items-center justify-between pt-3 border-t border-white/20 gap-2">
+            <div class="flex items-center gap-4">
+              <div>
+                <p class="text-[11px] uppercase tracking-wider opacity-80 font-semibold">Cajas Totales</p>
+                <p id="summary-total-boxes" class="text-lg font-extrabold tabular-nums">0</p>
+              </div>
+              <div class="h-7 w-px bg-white/20"></div>
+              <div>
+                <p class="text-[11px] uppercase tracking-wider opacity-80 font-semibold">Días</p>
+                <p id="summary-total-days" class="text-lg font-extrabold tabular-nums">0</p>
+              </div>
+            </div>
+
+            <button
+              id="btn-export-pdf"
+              type="button"
+              class="px-3.5 py-2 rounded-2xl bg-white/20 hover:bg-white/30 active:scale-95 backdrop-blur-sm font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+              <span>Exportar PDF</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ENCABEZADO DE LA LISTA DE DESPACHOS -->
+      <div class="flex items-center justify-between px-1 pt-1">
+        <h2 class="text-sm font-extrabold text-slate-700 uppercase tracking-wider">
+          Despachos Registrados
+        </h2>
+        <span id="current-rate-pill" class="text-xs font-semibold text-slate-500 bg-slate-200/70 px-2.5 py-1 rounded-full">
+          Tarifa: $0,018/caja
+        </span>
+      </div>
+
+      <!-- LISTA COMPACTA CON ACORDEÓN -->
+      <div id="dispatch-list" class="space-y-2.5">
+        <!-- Se llena dinámicamente con JS -->
+      </div>
+
+      <!-- ESTADO VACÍO -->
+      <div id="empty-state" class="hidden bg-white rounded-3xl p-8 text-center border border-slate-200/80 shadow-sm">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-red-50 text-red-600 flex items-center justify-center mb-3">
+          <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+          </svg>
+        </div>
+        <h3 class="text-base font-bold text-slate-800">Aún no hay despachos</h3>
+        <p class="text-xs text-slate-500 mt-1 max-w-xs mx-auto leading-relaxed">
+          Toca el botón <strong class="text-red-600">+ Nuevo Despacho</strong> abajo para registrar las cajas y rutas de hoy.
+        </p>
+      </div>
+    </main>
+
+    <!-- BOTÓN FLOTANTE "+ NUEVO DESPACHO" -->
+    <div class="fixed bottom-5 left-0 right-0 max-w-lg mx-auto px-4 z-30 pointer-events-none">
+      <button
+        id="btn-new-dispatch"
+        type="button"
+        class="pointer-events-auto w-full py-4 px-6 rounded-2xl bg-red-600 hover:bg-red-700 active:scale-[0.98] text-white font-extrabold text-base shadow-xl shadow-red-600/30 flex items-center justify-center gap-2 transition-all"
+      >
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+        </svg>
+        <span>Nuevo Despacho</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== 3. MODAL DE NUEVO / EDITAR DESPACHO ==================== -->
+  <div id="dispatch-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl max-h-[92vh] flex flex-col shadow-2xl slide-up">
+      <!-- Header Modal -->
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
+        <div>
+          <h2 id="dispatch-modal-title" class="text-lg font-extrabold text-slate-900">
+            Nuevo Despacho
+          </h2>
+          <p id="dispatch-modal-subtitle" class="text-xs text-slate-500">
+            Selecciona fletes, rutas y cajas del día
+          </p>
+        </div>
+        <button
+          id="btn-close-dispatch-modal"
+          type="button"
+          class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Cuerpo Scrollable del Formulario -->
+      <form id="dispatch-form" class="p-5 overflow-y-auto space-y-5 flex-1">
+        <input type="hidden" id="edit-dispatch-id" value="" />
+
+        <!-- Fecha -->
+        <div>
+          <label for="dispatch-date" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+            Fecha del despacho
+          </label>
+          <input
+            type="date"
+            id="dispatch-date"
+            required
+            class="w-full px-4 py-3 rounded-2xl border-2 border-slate-200 focus:border-red-600 focus:outline-none text-sm font-bold text-slate-800 bg-slate-50"
+          />
+        </div>
+
+        <!-- Selección de Fletes F1 a F4 -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-600">
+              Fletes del día (Toca para activar)
+            </label>
+            <span class="text-[11px] font-medium text-slate-400">F1 a F4</span>
+          </div>
+
+          <!-- Botones Toggle F1, F2, F3, F4 -->
+          <div class="grid grid-cols-4 gap-2 mb-3" id="freight-toggle-buttons">
+            <button type="button" data-freight="F1" class="freight-toggle-btn py-2.5 rounded-2xl font-extrabold text-sm border-2 transition-all">
+              F1
+            </button>
+            <button type="button" data-freight="F2" class="freight-toggle-btn py-2.5 rounded-2xl font-extrabold text-sm border-2 transition-all">
+              F2
+            </button>
+            <button type="button" data-freight="F3" class="freight-toggle-btn py-2.5 rounded-2xl font-extrabold text-sm border-2 transition-all">
+              F3
+            </button>
+            <button type="button" data-freight="F4" class="freight-toggle-btn py-2.5 rounded-2xl font-extrabold text-sm border-2 transition-all">
+              F4
+            </button>
+          </div>
+
+          <!-- Contenedor de Bloques Desplegables de cada Flete activo -->
+          <div id="freight-blocks-container" class="space-y-3">
+            <!-- Generado dinámicamente por JS -->
+          </div>
+        </div>
+
+        <!-- Descripción / Ayudantes -->
+        <div>
+          <label for="dispatch-desc" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+            Descripción / Ayudantes
+          </label>
+          <input
+            type="text"
+            id="dispatch-desc"
+            placeholder="Ej. Chirino y Ronny, novedad, enfermé..."
+            maxlength="120"
+            class="w-full px-4 py-3 rounded-2xl border-2 border-slate-200 focus:border-red-600 focus:outline-none text-sm font-medium text-slate-800"
+          />
+          <!-- Chips rápidos de sugerencias frecuentes -->
+          <div id="quick-desc-chips" class="flex flex-wrap gap-1.5 mt-2">
+            <button type="button" data-text="Chirino y Ronny" class="quick-chip px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-600 transition-colors">
+              + Chirino y Ronny
+            </button>
+            <button type="button" data-text="Enfermé" class="quick-chip px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-600 transition-colors">
+              + Enfermé
+            </button>
+            <button type="button" data-text="Día libre" class="quick-chip px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-600 transition-colors">
+              + Día libre
+            </button>
+          </div>
+        </div>
+
+        <!-- Mensaje de error de validación -->
+        <div id="dispatch-form-error" class="hidden p-3 rounded-2xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700">
+        </div>
+      </form>
+
+      <!-- Pie Fijo del Modal con Suma en Vivo y Botón Guardar -->
+      <div class="p-4 bg-slate-50 border-t border-slate-200 shrink-0 rounded-b-3xl">
+        <div class="flex items-center justify-between mb-3 px-1">
+          <div>
+            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Total del día</p>
+            <p id="live-total-boxes" class="text-xl font-black text-slate-900 tabular-nums">0 cajas</p>
+          </div>
+          <div class="text-right">
+            <p id="live-rate-label" class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Monto ($0,018)</p>
+            <p id="live-total-money" class="text-2xl font-black text-emerald-600 tabular-nums">$0,00</p>
+          </div>
+        </div>
+
+        <button
+          id="btn-save-dispatch"
+          type="button"
+          class="w-full py-3.5 px-5 rounded-2xl bg-red-600 hover:bg-red-700 active:scale-[0.99] text-white font-extrabold text-base shadow-lg shadow-red-600/25 transition-all"
+        >
+          Guardar Despacho
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 4. MODAL DE HISTORIAL DE MESES ==================== -->
+  <div id="history-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl max-h-[88vh] flex flex-col shadow-2xl slide-up">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
+        <div>
+          <h2 class="text-lg font-extrabold text-slate-900">Historial de Meses</h2>
+          <p class="text-xs text-slate-500">Selecciona un mes para ver o editar sus despachos</p>
+        </div>
+        <button
+          id="btn-close-history"
+          type="button"
+          class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div id="history-months-list" class="p-5 overflow-y-auto space-y-3 flex-1">
+        <!-- Se llena dinámicamente -->
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 5. MODAL DE CONFIGURACIÓN (TUERQUITA) ==================== -->
+  <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl max-h-[90vh] flex flex-col shadow-2xl slide-up">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2">
+          <div class="p-2 rounded-xl bg-slate-100 text-slate-700">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+          </div>
+          <div>
+            <h2 class="text-lg font-extrabold text-slate-900">Configuración</h2>
+            <p class="text-xs text-slate-500">Tarifa por caja, rutas y respaldos</p>
+          </div>
+        </div>
+        <button
+          id="btn-close-settings"
+          type="button"
+          class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-6 flex-1">
+        <!-- Nombre de Usuario -->
+        <div>
+          <label for="settings-name" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+            Tu Nombre
+          </label>
+          <input
+            type="text"
+            id="settings-name"
+            maxlength="40"
+            class="w-full px-4 py-3 rounded-2xl border-2 border-slate-200 focus:border-red-600 focus:outline-none text-sm font-bold text-slate-800"
+          />
+        </div>
+
+        <!-- Monto / Valor por Caja -->
+        <div class="p-4 rounded-2xl bg-amber-50/70 border border-amber-200/80">
+          <label for="settings-rate" class="block text-xs font-bold uppercase tracking-wider text-amber-900 mb-1">
+            Monto / Valor por Caja ($)
+          </label>
+          <p class="text-xs text-amber-800/80 mb-2.5 leading-relaxed">
+            Por defecto es <strong>0.018</strong>. Si actualizas este valor, solo se aplicará a los <strong>despachos nuevos</strong>; tus meses anteriores no se alteran.
+          </p>
+          <div class="relative">
+            <span class="absolute left-4 top-1/2 -translate-y-1/2 font-extrabold text-slate-500">$</span>
+            <input
+              type="number"
+              id="settings-rate"
+              step="0.0001"
+              min="0.0001"
+              placeholder="0.018"
+              class="w-full pl-8 pr-4 py-3 rounded-2xl border-2 border-amber-300 bg-white focus:border-red-600 focus:outline-none text-base font-extrabold text-slate-900"
+            />
+          </div>
+        </div>
+
+        <!-- Gestión de Rutas Disponibles -->
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+            Rutas Disponibles
+          </label>
+          <div id="settings-routes-list" class="flex flex-wrap gap-2 mb-3">
+            <!-- Chips de rutas con botón eliminar -->
+          </div>
+          <div class="flex gap-2">
+            <input
+              type="text"
+              id="new-route-input"
+              placeholder="Nueva ruta (ej. 406)"
+              maxlength="10"
+              class="flex-1 px-3.5 py-2.5 rounded-2xl border-2 border-slate-200 focus:border-red-600 focus:outline-none text-sm font-bold text-slate-800"
+            />
+            <button
+              id="btn-add-route"
+              type="button"
+              class="px-4 py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold transition-colors"
+            >
+              + Agregar
+            </button>
+          </div>
+        </div>
+
+        <!-- Copia de Seguridad Local (.json) -->
+        <div class="pt-4 border-t border-slate-200">
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">
+            Respaldo de Seguridad
+          </label>
+          <p class="text-xs text-slate-500 mb-3">
+            Descarga una copia de todos tus meses para guardarla o restaurarla si cambias de teléfono.
+          </p>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button
+              id="btn-backup-export"
+              type="button"
+              class="py-3 px-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
+            >
+              <svg class="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+              <span>Descargar Copia</span>
+            </button>
+
+            <label class="py-3 px-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors">
+              <svg class="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+              </svg>
+              <span>Restaurar Copia</span>
+              <input type="file" id="input-backup-import" accept=".json,application/json" class="hidden" />
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div class="p-4 bg-slate-50 border-t border-slate-200 shrink-0 rounded-b-3xl">
+        <button
+          id="btn-save-settings"
+          type="button"
+          class="w-full py-3.5 px-5 rounded-2xl bg-red-600 hover:bg-red-700 active:scale-[0.99] text-white font-extrabold text-base shadow-lg shadow-red-600/25 transition-all"
+        >
+          Guardar Cambios
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 6. MODAL DE CONFIRMACIÓN PERSONALIZADO (SIN ALERT/CONFIRM) ==================== -->
+  <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-sm rounded-3xl p-6 shadow-2xl fade-in">
+      <div id="confirm-icon-wrapper" class="w-12 h-12 rounded-2xl bg-red-100 text-red-600 flex items-center justify-center mb-4">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+        </svg>
+      </div>
+      <h3 id="confirm-title" class="text-lg font-extrabold text-slate-900">¿Confirmar acción?</h3>
+      <p id="confirm-message" class="text-sm text-slate-600 mt-1.5 leading-relaxed"></p>
+      <div class="grid grid-cols-2 gap-2.5 mt-6">
+        <button
+          id="btn-confirm-cancel"
+          type="button"
+          class="py-3 px-4 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm transition-colors"
+        >
+          Cancelar
+        </button>
+        <button
+          id="btn-confirm-accept"
+          type="button"
+          class="py-3 px-4 rounded-2xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm transition-colors"
+        >
+          Confirmar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 7. NOTIFICACIÓN TOAST FLOTANTE ==================== -->
+  <div id="toast" class="hidden fixed top-5 left-1/2 -translate-x-1/2 z-50 px-4 py-3 rounded-2xl bg-slate-900 text-white text-xs font-bold shadow-2xl flex items-center gap-2 max-w-[90vw] fade-in">
+    <span id="toast-icon" class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+    <span id="toast-message" class="truncate">Operación exitosa</span>
+  </div>
+
+  <!-- ==================== LÓGICA DE LA APLICACIÓN ==================== -->
+  <script>
+    (function () {
+      'use strict';
+
+      // Claves de almacenamiento local
+      const STORAGE_KEYS = {
+        USER_NAME: 'cd_user_name_v1',
+        SETTINGS: 'cd_settings_v1',
+        DISPATCHES: 'cd_dispatches_v1'
+      };
+
+      const MONTH_NAMES = [
+        'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+        'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
+      ];
+
+      const WEEKDAYS_SHORT = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+
+      const FREIGHT_KEYS = ['F1', 'F2', 'F3', 'F4'];
+
+      // Estado global de la app
+      let state = {
+        userName: '',
+        settings: {
+          ratePerBox: 0.018,
+          routes: ['405', '401', '404', '402']
+        },
+        dispatches: [],
+        activeMonthKey: '', // Formato YYYY-MM
+        expandedIds: new Set(),
+        // Estado temporal del formulario modal
+        formFreights: {
+          F1: { active: true, route: '405', boxes: '' },
+          F2: { active: false, route: '401', boxes: '' },
+          F3: { active: false, route: '404', boxes: '' },
+          F4: { active: false, route: '402', boxes: '' }
+        },
+        editingRate: null // Conserva tarifa histórica al editar
+      };
+
+      // -------------------- UTILIDADES DE FECHA LOCAL (SIN DESFASE UTC) --------------------
+      function getTodayLocalStr() {
+        const now = new Date();
+        const y = now.getFullYear();
+        const m = String(now.getMonth() + 1).padStart(2, '0');
+        const d = String(now.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      }
+
+      function getCurrentMonthKey() {
+        return getTodayLocalStr().slice(0, 7); // YYYY-MM
+      }
+
+      function parseLocalDate(dateStr) {
+        const [y, m, d] = dateStr.split('-').map(Number);
+        return { year: y, month: m, day: d };
+      }
+
+      function formatMonthTitle(monthKey) {
+        const [y, m] = monthKey.split('-').map(Number);
+        return `${MONTH_NAMES[m - 1]} ${y}`;
+      }
+
+      function getWeekdayShort(dateStr) {
+        const { year, month, day } = parseLocalDate(dateStr);
+        const localDate = new Date(year, month - 1, day);
+        return WEEKDAYS_SHORT[localDate.getDay()];
+      }
+
+      // -------------------- UTILIDADES DE FORMATO NUMÉRICO --------------------
+      function formatMoney(amount) {
+        const num = Number(amount) || 0;
+        return '$' + num.toLocaleString('es-VE', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2
+        });
+      }
+
+      function formatBoxes(count) {
+        const num = Number(count) || 0;
+        return num.toLocaleString('es-VE');
+      }
+
+      function formatRate(rate) {
+        const num = Number(rate) || 0;
+        return '$' + num.toLocaleString('es-VE', {
+          minimumFractionDigits: 3,
+          maximumFractionDigits: 4
+        });
+      }
+
+      // -------------------- PERSISTENCIA EN LOCALSTORAGE --------------------
+      function loadData() {
+        try {
+          const savedName = localStorage.getItem(STORAGE_KEYS.USER_NAME);
+          if (savedName) state.userName = savedName;
+
+          const savedSettings = localStorage.getItem(STORAGE_KEYS.SETTINGS);
+          if (savedSettings) {
+            const parsed = JSON.parse(savedSettings);
+            if (typeof parsed.ratePerBox === 'number' && parsed.ratePerBox > 0) {
+              state.settings.ratePerBox = parsed.ratePerBox;
+            }
+            if (Array.isArray(parsed.routes) && parsed.routes.length > 0) {
+              state.settings.routes = parsed.routes;
+            }
+          }
+
+          const savedDispatches = localStorage.getItem(STORAGE_KEYS.DISPATCHES);
+          if (savedDispatches) {
+            const parsedList = JSON.parse(savedDispatches);
+            if (Array.isArray(parsedList)) {
+              state.dispatches = parsedList;
+            }
+          }
+        } catch (err) {
+          console.error('Error cargando datos locales:', err);
+        }
+        state.activeMonthKey = getCurrentMonthKey();
+      }
+
+      function saveDispatches() {
+        try {
+          localStorage.setItem(STORAGE_KEYS.DISPATCHES, JSON.stringify(state.dispatches));
+        } catch (err) {
+          showToast('Error al guardar en el dispositivo', 'error');
+        }
+      }
+
+      function saveSettings() {
+        try {
+          localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(state.settings));
+        } catch (err) {
+          showToast('Error al guardar configuración', 'error');
+        }
+      }
+
+      // -------------------- NOTIFICACIONES Y DIÁLOGO DE CONFIRMACIÓN --------------------
+      let toastTimeout = null;
+      function showToast(message, type = 'success') {
+        const toast = document.getElementById('toast');
+        const msgEl = document.getElementById('toast-message');
+        const iconEl = document.getElementById('toast-icon');
+
+        msgEl.textContent = message;
+        iconEl.className = `w-2.5 h-2.5 rounded-full shrink-0 ${
+          type === 'error' ? 'bg-red-400' : type === 'warning' ? 'bg-amber-400' : 'bg-emerald-400'
+        }`;
+
+        toast.classList.remove('hidden');
+        clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => {
+          toast.classList.add('hidden');
+        }, 2800);
+      }
+
+      function openConfirmDialog({ title, message, acceptText = 'Confirmar', isDanger = true }) {
+        return new Promise((resolve) => {
+          const modal = document.getElementById('confirm-modal');
+          const titleEl = document.getElementById('confirm-title');
+          const msgEl = document.getElementById('confirm-message');
+          const acceptBtn = document.getElementById('btn-confirm-accept');
+          const cancelBtn = document.getElementById('btn-confirm-cancel');
+          const iconWrap = document.getElementById('confirm-icon-wrapper');
+
+          titleEl.textContent = title;
+          msgEl.textContent = message;
+          acceptBtn.textContent = acceptText;
+
+          if (isDanger) {
+            acceptBtn.className = 'py-3 px-4 rounded-2xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm transition-colors';
+            iconWrap.className = 'w-12 h-12 rounded-2xl bg-red-100 text-red-600 flex items-center justify-center mb-4';
+          } else {
+            acceptBtn.className = 'py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition-colors';
+            iconWrap.className = 'w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center mb-4';
+          }
+
+          modal.classList.remove('hidden');
+
+          const cleanup = (result) => {
+            modal.classList.add('hidden');
+            acceptBtn.removeEventListener('click', onAccept);
+            cancelBtn.removeEventListener('click', onCancel);
+            resolve(result);
+          };
+
+          const onAccept = () => cleanup(true);
+          const onCancel = () => cleanup(false);
+
+          acceptBtn.addEventListener('click', onAccept);
+          cancelBtn.addEventListener('click', onCancel);
+        });
+      }
+
+      // -------------------- CÁLCULOS Y COLOR DINÁMICO DE META --------------------
+      function getMonthDispatches(monthKey) {
+        return state.dispatches
+          .filter((d) => d.date.startsWith(monthKey))
+          .sort((a, b) => {
+            if (b.date !== a.date) return b.date.localeCompare(a.date);
+            return (b.createdAt || 0) - (a.createdAt || 0);
+          });
+      }
+
+      function getSummaryCardTheme(totalMoney) {
+        // Tramos definidos:
+        // $0.00 - $50.00 -> Rojo
+        // $50.01 - $120.00 -> Anaranjado
+        // $120.01 - $199.99 -> Amarillo / Ámbar
+        // $200.00+ -> Verde
+        if (totalMoney <= 50) {
+          return {
+            classes: 'from-red-600 to-rose-700 text-white shadow-red-600/25',
+            label: 'Arrancando ($0 – $50)',
+            barClass: 'bg-white/90',
+            trackClass: 'bg-black/20'
+          };
+        } else if (totalMoney <= 120) {
+          return {
+            classes: 'from-orange-500 to-amber-600 text-white shadow-orange-500/25',
+            label: 'Buen ritmo ($50 – $120)',
+            barClass: 'bg-white/90',
+            trackClass: 'bg-black/20'
+          };
+        } else if (totalMoney < 200) {
+          return {
+            classes: 'from-amber-300 via-yellow-400 to-amber-400 text-slate-900 shadow-amber-400/30',
+            label: 'Cerca de meta ($120 – $199)',
+            barClass: 'bg-slate-900/80',
+            trackClass: 'bg-slate-900/15'
+          };
+        } else {
+          return {
+            classes: 'from-emerald-600 to-teal-700 text-white shadow-emerald-600/25',
+            label: '¡Meta superada! ($200+)',
+            barClass: 'bg-white/95',
+            trackClass: 'bg-black/20'
+          };
+        }
+      }
+
+      // -------------------- RENDERIZADO DE PANTALLA PRINCIPAL --------------------
+      function renderApp() {
+        const currentMonthKey = getCurrentMonthKey();
+        const isCurrentMonth = state.activeMonthKey === currentMonthKey;
+
+        // Saludo y título del mes
+        document.getElementById('header-greeting').textContent = `Hola, ${state.userName}`;
+        document.getElementById('header-month-title').textContent = formatMonthTitle(state.activeMonthKey);
+
+        // Controles si estamos viendo un mes pasado del historial
+        const backBtn = document.getElementById('back-to-current-btn');
+        const pastBanner = document.getElementById('past-month-banner');
+        if (isCurrentMonth) {
+          backBtn.classList.add('hidden');
+          pastBanner.classList.add('hidden');
+        } else {
+          backBtn.classList.remove('hidden');
+          pastBanner.classList.remove('hidden');
+        }
+
+        // Tarifa actual en píldora
+        document.getElementById('current-rate-pill').textContent = `Tarifa: ${formatRate(state.settings.ratePerBox)}/caja`;
+
+        // Filtrar despachos del mes activo
+        const monthItems = getMonthDispatches(state.activeMonthKey);
+
+        let totalBoxes = 0;
+        let totalMoney = 0;
+
+        monthItems.forEach((item) => {
+          const itemBoxes = Number(item.totalBoxes) || 0;
+          const itemMoney = Number(item.totalMoney) || 0;
+          totalBoxes += itemBoxes;
+          totalMoney += itemMoney;
+        });
+
+        // Redondeo limpio a 2 decimales para evaluación de color
+        const roundedMoney = Math.round(totalMoney * 100) / 100;
+
+        // Actualizar Tarjeta Indicadora Principal
+        const cardEl = document.getElementById('summary-card');
+        const theme = getSummaryCardTheme(roundedMoney);
+        cardEl.className = `rounded-3xl p-6 shadow-lg transition-all duration-500 bg-gradient-to-br relative overflow-hidden ${theme.classes}`;
+
+        document.getElementById('summary-badge').textContent = isCurrentMonth ? 'Mes en curso' : 'Resumen del mes';
+        document.getElementById('summary-goal-label').textContent = theme.label;
+        document.getElementById('summary-total-money').textContent = formatMoney(roundedMoney);
+        document.getElementById('summary-total-boxes').textContent = formatBoxes(totalBoxes);
+        document.getElementById('summary-total-days').textContent = monthItems.length;
+
+        // Barra de progreso (referencia $250 = 100%)
+        const pct = Math.min(100, Math.max(0, (roundedMoney / 250) * 100));
+        const progressBar = document.getElementById('summary-progress-bar');
+        progressBar.parentElement.className = `w-full h-2 rounded-full overflow-hidden mb-4 ${theme.trackClass}`;
+        progressBar.className = `h-full rounded-full transition-all duration-500 ${theme.barClass}`;
+        progressBar.style.width = `${pct}%`;
+
+        // Botón Exportar PDF
+        const exportBtn = document.getElementById('btn-export-pdf');
+        if (monthItems.length === 0) {
+          exportBtn.classList.add('opacity-50');
+        } else {
+          exportBtn.classList.remove('opacity-50');
+        }
+
+        // Renderizar lista de despachos
+        const listEl = document.getElementById('dispatch-list');
+        const emptyEl = document.getElementById('empty-state');
+        listEl.innerHTML = '';
+
+        if (monthItems.length === 0) {
+          emptyEl.classList.remove('hidden');
+          return;
+        }
+        emptyEl.classList.add('hidden');
+
+        monthItems.forEach((item) => {
+          const { day } = parseLocalDate(item.date);
+          const weekday = getWeekdayShort(item.date);
+          const isExpanded = state.expandedIds.has(item.id);
+
+          // Obtener rutas únicas (sin repetir) y etiquetas de fletes activos
+          const activeFreights = Array.isArray(item.freights) ? item.freights : [];
+          const uniqueRoutes = [...new Set(activeFreights.map((f) => f.route).filter(Boolean))];
+          const routesText = uniqueRoutes.length > 0 ? uniqueRoutes.join(' • ') : 'Sin ruta';
+          const freightsText = activeFreights.length > 0
+            ? activeFreights.map((f) => f.code).join(', ')
+            : 'Sin fletes';
+
+          const card = document.createElement('article');
+          card.className = 'bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden transition-all';
+
+          // Vista Colapsada (4 datos esenciales: Día, Rutas, Fletes, Total Cajas)
+          card.innerHTML = `
+            <div class="dispatch-row-header p-3.5 flex items-center justify-between gap-3 cursor-pointer select-none active:bg-slate-50" data-id="${item.id}">
+              <div class="flex items-center gap-3 min-w-0">
+                <!-- 1. Día del mes + día semana corto -->
+                <div class="w-12 h-12 rounded-2xl bg-slate-100 flex flex-col items-center justify-center shrink-0 border border-slate-200/70">
+                  <span class="text-[10px] font-bold uppercase text-slate-500 leading-none">${weekday}</span>
+                  <span class="text-lg font-black text-slate-900 leading-tight mt-0.5">${String(day).padStart(2, '0')}</span>
+                </div>
+
+                <!-- 2. Rutas y 3. Fletes activos -->
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-lg bg-red-50 text-red-700 text-xs font-extrabold">
+                      Ruta ${escapeHtml(routesText)}
+                    </span>
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold">
+                      ${escapeHtml(freightsText)}
+                    </span>
+                  </div>
+                  <p class="text-[11px] text-slate-400 font-medium mt-1 truncate">
+                    ${item.description ? escapeHtml(item.description) : 'Toca para ver detalles'}
+                  </p>
+                </div>
+              </div>
+
+              <!-- 4. Total de cajas del día + flecha acordeón -->
+              <div class="flex items-center gap-2 shrink-0 text-right">
+                <div>
+                  <p class="text-base font-black text-slate-900 tabular-nums leading-tight">
+                    ${formatBoxes(item.totalBoxes)}
+                  </p>
+                  <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    cajas
+                  </p>
+                </div>
+                <svg class="w-4 h-4 text-slate-400 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+              </div>
+            </div>
+
+            <!-- Vista Desplegable (Acordeón) -->
+            <div class="accordion-content ${isExpanded ? 'open' : ''}">
+              <div class="accordion-inner">
+                <div class="px-4 pb-4 pt-2 border-t border-slate-100 bg-slate-50/70 space-y-3">
+                  <!-- Desglose por flete -->
+                  ${activeFreights.length > 0 ? `
+                    <div class="grid grid-cols-2 gap-2">
+                      ${activeFreights.map((f) => `
+                        <div class="px-3 py-2 rounded-xl bg-white border border-slate-200/80 flex items-center justify-between">
+                          <div>
+                            <span class="text-xs font-extrabold text-slate-800">${escapeHtml(f.code)}</span>
+                            <span class="ml-1 text-[11px] font-bold text-red-600">[${escapeHtml(f.route || 'S/R')}]</span>
+                          </div>
+                          <span class="text-xs font-black text-slate-900 tabular-nums">${formatBoxes(f.boxes)}</span>
+                        </div>
+                      `).join('')}
+                    </div>
+                  ` : `
+                    <p class="text-xs text-slate-500 italic">Día sin movimiento de fletes.</p>
+                  `}
+
+                  <!-- Nota / Ayudantes -->
+                  <div class="bg-white p-3 rounded-xl border border-slate-200/80">
+                    <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">Ayudantes / Observaciones</p>
+                    <p class="text-xs font-medium text-slate-700">
+                      ${item.description ? escapeHtml(item.description) : 'Sin observaciones registradas'}
+                    </p>
+                  </div>
+
+                  <!-- Pie con Dinero del Día + Lápiz Editar y Eliminar -->
+                  <div class="flex items-center justify-between pt-1">
+                    <div>
+                      <span class="text-[11px] font-semibold text-slate-500">Generado ese día (${formatRate(item.rateApplied)}):</span>
+                      <span class="ml-1 text-sm font-black text-emerald-600 tabular-nums">${formatMoney(item.totalMoney)}</span>
+                    </div>
+
+                    <div class="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        class="btn-delete-dispatch p-2 rounded-xl bg-white hover:bg-red-50 border border-slate-200 text-slate-500 hover:text-red-600 transition-colors"
+                        data-id="${item.id}"
+                        title="Eliminar despacho"
+                      >
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                        </svg>
+                      </button>
+
+                      <button
+                        type="button"
+                        class="btn-edit-dispatch px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors"
+                        data-id="${item.id}"
+                        title="Editar despacho"
+                      >
+                        <!-- Ícono de Lápiz -->
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                        </svg>
+                        <span>Editar</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+
+          listEl.appendChild(card);
+        });
+
+        // Asignar eventos a las tarjetas recién renderizadas
+        listEl.querySelectorAll('.dispatch-row-header').forEach((header) => {
+          header.addEventListener('click', () => {
+            const id = header.dataset.id;
+            if (state.expandedIds.has(id)) {
+              state.expandedIds.delete(id);
+            } else {
+              state.expandedIds.add(id);
+            }
+            renderApp();
+          });
+        });
+
+        listEl.querySelectorAll('.btn-edit-dispatch').forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openEditDispatchModal(btn.dataset.id);
+          });
+        });
+
+        listEl.querySelectorAll('.btn-delete-dispatch').forEach((btn) => {
+          btn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            const id = btn.dataset.id;
+            const confirmed = await openConfirmDialog({
+              title: '¿Eliminar despacho?',
+              message: 'Esta acción borrará este registro del día y actualizará el total del mes.',
+              acceptText: 'Sí, eliminar',
+              isDanger: true
+            });
+            if (confirmed) {
+              state.dispatches = state.dispatches.filter((d) => d.id !== id);
+              state.expandedIds.delete(id);
+              saveDispatches();
+              renderApp();
+              showToast('Despacho eliminado');
+            }
+          });
+        });
+      }
+
+      function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+      }
+
+      // -------------------- FORMULARIO DE DESPACHO (F1 - F4 + RUTAS) --------------------
+      function resetFormFreights() {
+        const defaultRoute = state.settings.routes[0] || '405';
+        state.formFreights = {
+          F1: { active: true, route: defaultRoute, boxes: '' },
+          F2: { active: false, route: defaultRoute, boxes: '' },
+          F3: { active: false, route: defaultRoute, boxes: '' },
+          F4: { active: false, route: defaultRoute, boxes: '' }
+        };
+      }
+
+      function openNewDispatchModal() {
+        document.getElementById('edit-dispatch-id').value = '';
+        document.getElementById('dispatch-modal-title').textContent = 'Nuevo Despacho';
+        document.getElementById('dispatch-modal-subtitle').textContent = 'Selecciona fletes, rutas y cajas del día';
+        document.getElementById('btn-save-dispatch').textContent = 'Guardar Despacho';
+
+        // Si el usuario está viendo un mes pasado, sugerir el día 1 de ese mes; si no, hoy
+        const currentMonth = getCurrentMonthKey();
+        const defaultDate = state.activeMonthKey === currentMonth
+          ? getTodayLocalStr()
+          : `${state.activeMonthKey}-01`;
+
+        document.getElementById('dispatch-date').value = defaultDate;
+        document.getElementById('dispatch-desc').value = '';
+        document.getElementById('dispatch-form-error').classList.add('hidden');
+
+        state.editingRate = null;
+        resetFormFreights();
+        renderFreightControls();
+        updateLiveTotals();
+
+        document.getElementById('dispatch-modal').classList.remove('hidden');
+      }
+
+      function openEditDispatchModal(dispatchId) {
+        const record = state.dispatches.find((d) => d.id === dispatchId);
+        if (!record) return;
+
+        document.getElementById('edit-dispatch-id').value = record.id;
+        document.getElementById('dispatch-modal-title').textContent = 'Editar Despacho';
+        document.getElementById('dispatch-modal-subtitle').textContent = 'Modifica cajas, rutas o fecha por corrección';
+        document.getElementById('btn-save-dispatch').textContent = 'Actualizar Despacho';
+
+        document.getElementById('dispatch-date').value = record.date;
+        document.getElementById('dispatch-desc').value = record.description || '';
+        document.getElementById('dispatch-form-error').classList.add('hidden');
+
+        // Conservar la tarifa original con la que se registró ese día
+        state.editingRate = typeof record.rateApplied === 'number'
+          ? record.rateApplied
+          : state.settings.ratePerBox;
+
+        const defaultRoute = state.settings.routes[0] || '405';
+        state.formFreights = {
+          F1: { active: false, route: defaultRoute, boxes: '' },
+          F2: { active: false, route: defaultRoute, boxes: '' },
+          F3: { active: false, route: defaultRoute, boxes: '' },
+          F4: { active: false, route: defaultRoute, boxes: '' }
+        };
+
+        if (Array.isArray(record.freights) && record.freights.length > 0) {
+          record.freights.forEach((f) => {
+            if (state.formFreights[f.code]) {
+              state.formFreights[f.code] = {
+                active: true,
+                route: f.route || defaultRoute,
+                boxes: String(f.boxes)
+              };
+            }
+          });
+        } else {
+          state.formFreights.F1.active = true;
+        }
+
+        renderFreightControls();
+        updateLiveTotals();
+        document.getElementById('dispatch-modal').classList.remove('hidden');
+      }
+
+      function renderFreightControls() {
+        // Actualizar estilo de botones F1 - F4
+        document.querySelectorAll('.freight-toggle-btn').forEach((btn) => {
+          const code = btn.dataset.freight;
+          const isActive = state.formFreights[code].active;
+
+          if (isActive) {
+            btn.className = 'freight-toggle-btn py-2.5 rounded-2xl font-extrabold text-sm border-2 border-red-600 bg-red-600 text-white shadow-sm transition-all';
+          } else {
+            btn.className = 'freight-toggle-btn py-2.5 rounded-2xl font-extrabold text-sm border-2 border-slate-200 bg-white text-slate-600 hover:border-slate-300 transition-all';
+          }
+        });
+
+        // Renderizar tarjetas desplegadas para cada Flete activo
+        const container = document.getElementById('freight-blocks-container');
+        container.innerHTML = '';
+
+        FREIGHT_KEYS.forEach((code) => {
+          const item = state.formFreights[code];
+          if (!item.active) return;
+
+          // Asegurar que la ruta actual del bloque esté en la lista de opciones visualizadas
+          const availableRoutes = [...state.settings.routes];
+          if (item.route && !availableRoutes.includes(item.route)) {
+            availableRoutes.push(item.route);
+          }
+
+          const block = document.createElement('div');
+          block.className = 'p-3.5 rounded-2xl bg-slate-50 border-2 border-slate-200/90 space-y-3 fade-in';
+
+          block.innerHTML = `
+            <div class="flex items-center justify-between">
+              <span class="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-red-600">
+                <span class="w-2 h-2 rounded-full bg-red-600"></span>
+                Carga ${code}
+              </span>
+              <span class="text-[11px] font-semibold text-slate-500">Selecciona ruta y cajas</span>
+            </div>
+
+            <!-- Selector rápido de Ruta (405, 401, 404, 402...) -->
+            <div>
+              <p class="text-[11px] font-bold text-slate-500 mb-1.5">Ruta:</p>
+              <div class="flex flex-wrap gap-1.5">
+                ${availableRoutes.map((route) => {
+                  const selected = item.route === route;
+                  return `
+                    <button
+                      type="button"
+                      data-freight="${code}"
+                      data-route="${escapeHtml(route)}"
+                      class="route-chip-btn px-3 py-1.5 rounded-xl text-xs font-extrabold border transition-all ${
+                        selected
+                          ? 'bg-slate-900 border-slate-900 text-white shadow-xs'
+                          : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
+                      }"
+                    >
+                      ${escapeHtml(route)}
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+
+            <!-- Cantidad de Cajas -->
+            <div>
+              <label class="block text-[11px] font-bold text-slate-500 mb-1">
+                Cantidad de cajas (${code}):
+              </label>
+              <input
+                type="number"
+                inputmode="numeric"
+                min="0"
+                step="1"
+                data-freight="${code}"
+                value="${escapeHtml(item.boxes)}"
+                placeholder="0"
+                class="freight-boxes-input w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-200 bg-white focus:border-red-600 focus:outline-none text-base font-black text-slate-900 tabular-nums"
+              />
+            </div>
+          `;
+
+          container.appendChild(block);
+        });
+
+        // Eventos para chips de rutas
+        container.querySelectorAll('.route-chip-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const code = btn.dataset.freight;
+            const route = btn.dataset.route;
+            state.formFreights[code].route = route;
+            renderFreightControls();
+          });
+        });
+
+        // Eventos para inputs de cajas
+        container.querySelectorAll('.freight-boxes-input').forEach((input) => {
+          input.addEventListener('input', () => {
+            const code = input.dataset.freight;
+            state.formFreights[code].boxes = input.value;
+            updateLiveTotals();
+          });
+        });
+      }
+
+      function updateLiveTotals() {
+        let totalBoxes = 0;
+        FREIGHT_KEYS.forEach((code) => {
+          const item = state.formFreights[code];
+          if (item.active) {
+            const val = parseInt(item.boxes, 10);
+            if (!isNaN(val) && val > 0) {
+              totalBoxes += val;
+            }
+          }
+        });
+
+        const rate = state.editingRate !== null ? state.editingRate : state.settings.ratePerBox;
+        const totalMoney = totalBoxes * rate;
+
+        document.getElementById('live-total-boxes').textContent = `${formatBoxes(totalBoxes)} cajas`;
+        document.getElementById('live-rate-label').textContent = `Monto (${formatRate(rate)})`;
+        document.getElementById('live-total-money').textContent = formatMoney(totalMoney);
+      }
+
+      function handleSaveDispatch() {
+        const errorBox = document.getElementById('dispatch-form-error');
+        errorBox.classList.add('hidden');
+
+        const dateVal = document.getElementById('dispatch-date').value;
+        const descVal = document.getElementById('dispatch-desc').value.trim();
+        const editId = document.getElementById('edit-dispatch-id').value;
+
+        if (!dateVal) {
+          errorBox.textContent = 'Selecciona una fecha válida para el despacho.';
+          errorBox.classList.remove('hidden');
+          return;
+        }
+
+        // Recopilar solo fletes activos con cajas > 0
+        const validFreights = [];
+        let totalBoxes = 0;
+
+        FREIGHT_KEYS.forEach((code) => {
+          const item = state.formFreights[code];
+          if (item.active) {
+            const boxes = parseInt(item.boxes, 10);
+            if (!isNaN(boxes) && boxes > 0) {
+              validFreights.push({
+                code,
+                route: item.route || '',
+                boxes
+              });
+              totalBoxes += boxes;
+            }
+          }
+        });
+
+        // Permitir guardar 0 cajas únicamente si hay descripción (ej. "Enfermé", "Día libre")
+        if (totalBoxes === 0 && !descVal) {
+          errorBox.textContent = 'Ingresa la cantidad de cajas en al menos un flete, o escribe una observación (ej. "Enfermé").';
+          errorBox.classList.remove('hidden');
+          return;
+        }
+
+        const rateApplied = state.editingRate !== null ? state.editingRate : state.settings.ratePerBox;
+        const totalMoney = Math.round(totalBoxes * rateApplied * 10000) / 10000;
+
+        if (editId) {
+          const index = state.dispatches.findIndex((d) => d.id === editId);
+          if (index !== -1) {
+            state.dispatches[index] = {
+              ...state.dispatches[index],
+              date: dateVal,
+              description: descVal,
+              freights: validFreights,
+              totalBoxes,
+              rateApplied,
+              totalMoney,
+              updatedAt: Date.now()
+            };
+          }
+          showToast('Despacho actualizado');
+        } else {
+          const newRecord = {
+            id: 'disp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+            date: dateVal,
+            description: descVal,
+            freights: validFreights,
+            totalBoxes,
+            rateApplied,
+            totalMoney,
+            createdAt: Date.now()
+          };
+          state.dispatches.push(newRecord);
+          showToast('Despacho guardado');
+        }
+
+        saveDispatches();
+
+        // Cambiar automáticamente la vista al mes de la fecha guardada para que el usuario vea su registro
+        state.activeMonthKey = dateVal.slice(0, 7);
+
+        document.getElementById('dispatch-modal').classList.add('hidden');
+        renderApp();
+      }
+
+      // -------------------- HISTORIAL DE MESES ANTERIORES --------------------
+      function openHistoryModal() {
+        const container = document.getElementById('history-months-list');
+        container.innerHTML = '';
+
+        const currentMonthKey = getCurrentMonthKey();
+
+        // Agrupar todos los despachos por YYYY-MM
+        const groups = {};
+        state.dispatches.forEach((d) => {
+          const mKey = d.date.slice(0, 7);
+          if (!groups[mKey]) {
+            groups[mKey] = {
+              monthKey: mKey,
+              totalBoxes: 0,
+              totalMoney: 0,
+              daysCount: 0
+            };
+          }
+          groups[mKey].totalBoxes += Number(d.totalBoxes) || 0;
+          groups[mKey].totalMoney += Number(d.totalMoney) || 0;
+          groups[mKey].daysCount += 1;
+        });
+
+        // Excluir el mes en curso y ordenar del más reciente al más antiguo
+        const pastMonths = Object.values(groups)
+          .filter((g) => g.monthKey !== currentMonthKey)
+          .sort((a, b) => b.monthKey.localeCompare(a.monthKey));
+
+        if (pastMonths.length === 0) {
+          container.innerHTML = `
+            <div class="text-center py-10 px-4">
+              <div class="w-14 h-14 mx-auto rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mb-3">
+                <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+              </div>
+              <h3 class="text-sm font-extrabold text-slate-800">Sin meses anteriores aún</h3>
+              <p class="text-xs text-slate-500 mt-1 leading-relaxed">
+                Cuando cambie el mes o registres despachos de fechas pasadas, aparecerán organizados aquí.
+              </p>
+            </div>
+          `;
+        } else {
+          pastMonths.forEach((m) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'w-full p-4 rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200 flex items-center justify-between text-left transition-all active:scale-[0.99]';
+            btn.innerHTML = `
+              <div>
+                <p class="text-base font-extrabold text-slate-900">${formatMonthTitle(m.monthKey)}</p>
+                <p class="text-xs font-semibold text-slate-500 mt-0.5">
+                  ${formatBoxes(m.totalBoxes)} cajas • ${m.daysCount} ${m.daysCount === 1 ? 'día' : 'días'}
+                </p>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="text-base font-black text-emerald-600 tabular-nums">
+                  ${formatMoney(m.totalMoney)}
+                </span>
+                <svg class="w-5 h-5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+                </svg>
+              </div>
+            `;
+            btn.addEventListener('click', () => {
+              state.activeMonthKey = m.monthKey;
+              state.expandedIds.clear();
+              document.getElementById('history-modal').classList.add('hidden');
+              renderApp();
+            });
+            container.appendChild(btn);
+          });
+        }
+
+        document.getElementById('history-modal').classList.remove('hidden');
+      }
+
+      // -------------------- CONFIGURACIÓN (TUERQUITA) --------------------
+      let tempRoutes = [];
+
+      function openSettingsModal() {
+        document.getElementById('settings-name').value = state.userName;
+        document.getElementById('settings-rate').value = state.settings.ratePerBox;
+        document.getElementById('new-route-input').value = '';
+        tempRoutes = [...state.settings.routes];
+        renderSettingsRoutes();
+        document.getElementById('settings-modal').classList.remove('hidden');
+      }
+
+      function renderSettingsRoutes() {
+        const listEl = document.getElementById('settings-routes-list');
+        listEl.innerHTML = '';
+
+        tempRoutes.forEach((route) => {
+          const tag = document.createElement('span');
+          tag.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-xs font-extrabold text-slate-800';
+          tag.innerHTML = `
+            <span>${escapeHtml(route)}</span>
+            ${tempRoutes.length > 1 ? `
+              <button type="button" data-route="${escapeHtml(route)}" class="btn-remove-route text-slate-400 hover:text-red-600 ml-0.5">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            ` : ''}
+          `;
+          listEl.appendChild(tag);
+        });
+
+        listEl.querySelectorAll('.btn-remove-route').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const r = btn.dataset.route;
+            tempRoutes = tempRoutes.filter((item) => item !== r);
+            renderSettingsRoutes();
+          });
+        });
+      }
+
+      function handleSaveSettings() {
+        const newName = document.getElementById('settings-name').value.trim();
+        const newRate = parseFloat(document.getElementById('settings-rate').value);
+
+        if (!newName) {
+          showToast('El nombre no puede estar vacío', 'error');
+          return;
+        }
+        if (isNaN(newRate) || newRate <= 0) {
+          showToast('Ingresa un monto por caja válido mayor a 0', 'error');
+          return;
+        }
+
+        state.userName = newName;
+        state.settings.ratePerBox = newRate;
+        state.settings.routes = tempRoutes.length > 0 ? [...tempRoutes] : ['405', '401', '404', '402'];
+
+        localStorage.setItem(STORAGE_KEYS.USER_NAME, state.userName);
+        saveSettings();
+
+        document.getElementById('settings-modal').classList.add('hidden');
+        renderApp();
+        showToast('Configuración guardada');
+      }
+
+      // -------------------- EXPORTACIÓN E IMPORTACIÓN DE RESPALDO JSON --------------------
+      function exportJsonBackup() {
+        const backupData = {
+          app: 'Control de Despachos',
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          userName: state.userName,
+          settings: state.settings,
+          dispatches: state.dispatches
+        };
+
+        const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Respaldo_Despachos_${getTodayLocalStr()}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('Copia de seguridad descargada');
+      }
+
+      function handleImportJsonBackup(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = async (e) => {
+          try {
+            const parsed = JSON.parse(e.target.result);
+            if (!parsed || !Array.isArray(parsed.dispatches)) {
+              showToast('El archivo no es un respaldo válido', 'error');
+              return;
+            }
+
+            const count = parsed.dispatches.length;
+            const confirmed = await openConfirmDialog({
+              title: 'Restaurar copia de seguridad',
+              message: `Se encontraron ${count} despachos en este respaldo. ¿Deseas reemplazar tus datos actuales con esta copia?`,
+              acceptText: 'Sí, restaurar',
+              isDanger: false
+            });
+
+            if (confirmed) {
+              state.dispatches = parsed.dispatches;
+              if (parsed.userName) {
+                state.userName = parsed.userName;
+                localStorage.setItem(STORAGE_KEYS.USER_NAME, state.userName);
+              }
+              if (parsed.settings) {
+                state.settings = {
+                  ratePerBox: Number(parsed.settings.ratePerBox) || 0.018,
+                  routes: Array.isArray(parsed.settings.routes) && parsed.settings.routes.length > 0
+                    ? parsed.settings.routes
+                    : ['405', '401', '404', '402']
+                };
+                saveSettings();
+              }
+              saveDispatches();
+              document.getElementById('settings-modal').classList.add('hidden');
+              renderApp();
+              showToast(`Se restauraron ${count} despachos`);
+            }
+          } catch (err) {
+            showToast('No se pudo leer el archivo JSON', 'error');
+          } finally {
+            event.target.value = '';
+          }
+        };
+        reader.readAsText(file);
+      }
+
+      // -------------------- EXPORTACIÓN A PDF PROFESIONAL --------------------
+      function exportMonthToPDF() {
+        const monthItems = getMonthDispatches(state.activeMonthKey);
+        if (monthItems.length === 0) {
+          showToast('No hay despachos en este mes para exportar', 'warning');
+          return;
+        }
+
+        if (!window.jspdf || !window.jspdf.jsPDF) {
+          showToast('Librería PDF cargando, intenta de nuevo', 'error');
+          return;
+        }
+
+        // Ordenar cronológicamente del día 1 al 31 para el reporte PDF
+        const chronological = [...monthItems].sort((a, b) => a.date.localeCompare(b.date));
+
+        let totalBoxes = 0;
+        let totalMoney = 0;
+        chronological.forEach((d) => {
+          totalBoxes += Number(d.totalBoxes) || 0;
+          totalMoney += Number(d.totalMoney) || 0;
+        });
+
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+
+        const monthTitle = formatMonthTitle(state.activeMonthKey);
+        const pageWidth = doc.internal.pageSize.getWidth();
+
+        // Encabezado superior rojo corporativo
+        doc.setFillColor(220, 38, 38); // Rojo #dc2626
+        doc.rect(0, 0, pageWidth, 34, 'F');
+
+        doc.setTextColor(255, 255, 255);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(18);
+        doc.text('REPORTE DE DESPACHOS', 14, 15);
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(11);
+        doc.text(`Mes: ${monthTitle}   |   Despachador: ${state.userName}`, 14, 23);
+
+        doc.setFontSize(9);
+        doc.text(`Generado el: ${getTodayLocalStr()}`, 14, 29);
+
+        // Tarjetas de Resumen en el PDF
+        doc.setFillColor(248, 250, 252);
+        doc.setDrawColor(226, 232, 240);
+        doc.roundedRect(14, 40, 58, 20, 3, 3, 'FD');
+        doc.roundedRect(76, 40, 58, 20, 3, 3, 'FD');
+        doc.roundedRect(138, 40, 58, 20, 3, 3, 'FD');
+
+        doc.setTextColor(100, 116, 139);
+        doc.setFontSize(8);
+        doc.setFont('helvetica', 'bold');
+        doc.text('CAJAS TOTALES', 18, 47);
+        doc.text('MONTO TOTAL ($)', 80, 47);
+        doc.text('DÍAS REGISTRADOS', 142, 47);
+
+        doc.setTextColor(15, 23, 42);
+        doc.setFontSize(13);
+        doc.text(formatBoxes(totalBoxes), 18, 55);
+
+        doc.setTextColor(5, 150, 105);
+        doc.text(formatMoney(totalMoney), 80, 55);
+
+        doc.setTextColor(15, 23, 42);
+        doc.text(String(chronological.length), 142, 55);
+
+        // Filas de la tabla
+        const tableRows = chronological.map((item) => {
+          const { day, month } = parseLocalDate(item.date);
+          const weekday = getWeekdayShort(item.date);
+          const shortDate = `${weekday} ${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}`;
+
+          const freightsDetail = Array.isArray(item.freights) && item.freights.length > 0
+            ? item.freights.map((f) => `${f.code} [${f.route || 'S/R'}]: ${formatBoxes(f.boxes)}`).join('  |  ')
+            : 'Sin fletes';
+
+          return [
+            shortDate,
+            item.description || '-',
+            freightsDetail,
+            formatBoxes(item.totalBoxes),
+            formatMoney(item.totalMoney)
+          ];
+        });
+
+        // Fila final de totales
+        tableRows.push([
+          'TOTAL',
+          `${chronological.length} días registrados`,
+          '',
+          formatBoxes(totalBoxes),
+          formatMoney(totalMoney)
+        ]);
+
+        doc.autoTable({
+          startY: 66,
+          head: [['Fecha', 'Descripción / Ayudantes', 'Detalle Fletes y Rutas', 'Cajas', 'Valor ($)']],
+          body: tableRows,
+          theme: 'grid',
+          headStyles: {
+            fillColor: [30, 41, 59],
+            textColor: [255, 255, 255],
+            fontStyle: 'bold',
+            fontSize: 9,
+            halign: 'left'
+          },
+          styles: {
+            font: 'helvetica',
+            fontSize: 8.5,
+            cellPadding: 3,
+            textColor: [30, 41, 59],
+            valign: 'middle'
+          },
+          columnStyles: {
+            0: { cellWidth: 24, fontStyle: 'bold' },
+            1: { cellWidth: 48 },
+            2: { cellWidth: 66 },
+            3: { cellWidth: 20, halign: 'right', fontStyle: 'bold' },
+            4: { cellWidth: 24, halign: 'right', fontStyle: 'bold' }
+          },
+          didParseCell: function (data) {
+            // Resaltar fila final de totales
+            if (data.row.index === tableRows.length - 1) {
+              data.cell.styles.fillColor = [254, 242, 242];
+              data.cell.styles.textColor = [185, 28, 28];
+              data.cell.styles.fontStyle = 'bold';
+              data.cell.styles.fontSize = 9.5;
+            }
+          }
+        });
+
+        const safeMonthName = monthTitle.replace(/\s+/g, '_');
+        doc.save(`Despachos_${safeMonthName}.pdf`);
+        showToast(`PDF descargado: Despachos_${safeMonthName}.pdf`);
+      }
+
+      // -------------------- INICIALIZACIÓN Y EVENTOS --------------------
+      function initEventListeners() {
+        // Pantalla de bienvenida
+        const welcomeSubmit = document.getElementById('welcome-submit-btn');
+        const welcomeInput = document.getElementById('welcome-name-input');
+        const welcomeError = document.getElementById('welcome-error');
+
+        const completeWelcome = () => {
+          const val = welcomeInput.value.trim();
+          if (!val) {
+            welcomeError.classList.remove('hidden');
+            welcomeInput.focus();
+            return;
+          }
+          state.userName = val;
+          localStorage.setItem(STORAGE_KEYS.USER_NAME, val);
+          document.getElementById('welcome-screen').classList.add('hidden');
+          document.getElementById('app-container').classList.remove('hidden');
+          renderApp();
+        };
+
+        welcomeSubmit.addEventListener('click', completeWelcome);
+        welcomeInput.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') completeWelcome();
+        });
+
+        // Botones cabecera
+        document.getElementById('btn-open-history').addEventListener('click', openHistoryModal);
+        document.getElementById('btn-open-settings').addEventListener('click', openSettingsModal);
+
+        const returnToCurrent = () => {
+          state.activeMonthKey = getCurrentMonthKey();
+          state.expandedIds.clear();
+          renderApp();
+        };
+        document.getElementById('back-to-current-btn').addEventListener('click', returnToCurrent);
+        document.getElementById('banner-return-btn').addEventListener('click', returnToCurrent);
+
+        // Exportar PDF
+        document.getElementById('btn-export-pdf').addEventListener('click', exportMonthToPDF);
+
+        // Modal Nuevo Despacho
+        document.getElementById('btn-new-dispatch').addEventListener('click', openNewDispatchModal);
+        document.getElementById('btn-close-dispatch-modal').addEventListener('click', () => {
+          document.getElementById('dispatch-modal').classList.add('hidden');
+        });
+
+        // Botones toggle F1, F2, F3, F4
+        document.querySelectorAll('.freight-toggle-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const code = btn.dataset.freight;
+            const current = state.formFreights[code];
+            current.active = !current.active;
+            if (!current.active) {
+              // Si se desactiva, limpiar cajas para no sumar valores fantasma
+              current.boxes = '';
+            }
+            renderFreightControls();
+            updateLiveTotals();
+          });
+        });
+
+        // Chips rápidos de descripción
+        document.querySelectorAll('.quick-chip').forEach((chip) => {
+          chip.addEventListener('click', () => {
+            const input = document.getElementById('dispatch-desc');
+            const text = chip.dataset.text;
+            if (!input.value.trim()) {
+              input.value = text;
+            } else if (!input.value.includes(text)) {
+              input.value = `${input.value.trim()}, ${text}`;
+            }
+          });
+        });
+
+        // Guardar despacho
+        document.getElementById('btn-save-dispatch').addEventListener('click', handleSaveDispatch);
+
+        // Modal Historial
+        document.getElementById('btn-close-history').addEventListener('click', () => {
+          document.getElementById('history-modal').classList.add('hidden');
+        });
+
+        // Modal Configuración
+        document.getElementById('btn-close-settings').addEventListener('click', () => {
+          document.getElementById('settings-modal').classList.add('hidden');
+        });
+
+        document.getElementById('btn-add-route').addEventListener('click', () => {
+          const input = document.getElementById('new-route-input');
+          const val = input.value.trim().toUpperCase();
+          if (!val) return;
+          if (!tempRoutes.includes(val)) {
+            tempRoutes.push(val);
+            renderSettingsRoutes();
+          }
+          input.value = '';
+        });
+
+        document.getElementById('btn-save-settings').addEventListener('click', handleSaveSettings);
+        document.getElementById('btn-backup-export').addEventListener('click', exportJsonBackup);
+        document.getElementById('input-backup-import').addEventListener('change', handleImportJsonBackup);
+      }
+
+      // Arranque de la app
+      window.addEventListener('DOMContentLoaded', () => {
+        loadData();
+        initEventListeners();
+
+        if (!state.userName) {
+          document.getElementById('welcome-screen').classList.remove('hidden');
+        } else {
+          document.getElementById('app-container').classList.remove('hidden');
+          renderApp();
+        }
+      });
+    })();
+  </script>
+
+  <!-- Registro de Service Worker para PWA -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch((err) => {
+          console.error('Error registrando Service Worker:', err);
+        });
+      });
+    }
+  </script>
+</body>
+</html>

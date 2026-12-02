@@ -1,0 +1,25 @@
+{
+  "name": "Control de Despachos",
+  "short_name": "Despachos",
+  "description": "Registro diario de cajas, rutas y ganancias mensuales.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f5f7",
+  "theme_color": "#dc2626",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='40' fill='%23dc2626'/%3E%3Cpath fill='none' stroke='%23ffffff' stroke-width='12' stroke-linecap='round' stroke-linejoin='round' d='M96 36l56 28v64l-56 28-56-28V64l56-28zm0 60l56-28M96 96v60M96 96L40 68'/%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='108' fill='%23dc2626'/%3E%3Cpath fill='none' stroke='%23ffffff' stroke-width='30' stroke-linecap='round' stroke-linejoin='round' d='M256 96l150 75v170l-150 75-150-75V171l150-75zm0 160l150-75M256 256v160M256 256L106 181'/%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
